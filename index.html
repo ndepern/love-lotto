@@ -168,11 +168,16 @@ function paint(it){
 function wire(it){
   const c=it.c;
   const pt=e=>{ const r=c.getBoundingClientRect(); return {x:(e.clientX-r.left)*it.dpr,y:(e.clientY-r.top)*it.dpr}; };
-  const scratch=(a,b)=>{ const x=it.ctx; x.globalCompositeOperation='destination-out'; x.lineWidth=38*it.dpr; x.lineCap=x.lineJoin='round';
-    x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x+.01,b.y+.01); x.stroke(); };
-  c.addEventListener('pointerdown',e=>{ if(it.done) return; it.touched=true; it.last=pt(e); scratch(it.last,it.last); try{c.setPointerCapture(e.pointerId);}catch(_){ } e.preventDefault(); });
-  c.addEventListener('pointermove',e=>{ if(!it.last||it.done) return; const p=pt(e); scratch(it.last,p); it.last=p; if(++it.moves%10===0) check(it); });
-  const up=()=>{ if(it.last){ it.last=null; check(it); } };
+  const scratch=(a,b)=>{ const x=it.ctx, R=19*it.dpr; x.globalCompositeOperation='destination-out'; x.fillStyle='#000';
+    const dx=b.x-a.x, dy=b.y-a.y, n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/(5*it.dpr)));
+    for(let s=0;s<=n;s++){ const px=a.x+dx*s/n, py=a.y+dy*s/n, r=R*(.78+Math.random()*.32);
+      x.beginPath(); x.arc(px,py,r,0,6.3); x.fill();
+      for(let k=0;k<4;k++){ const an=Math.random()*6.3, rr=r*(.85+Math.random()*.5);
+        x.beginPath(); x.arc(px+Math.cos(an)*rr,py+Math.sin(an)*rr,r*(.1+Math.random()*.22),0,6.3); x.fill(); } } };
+  c.addEventListener('pointerdown',e=>{ if(it.done) return; it.touched=true; sfx.start(); it.last=pt(e); scratch(it.last,it.last); shave(e.clientX,e.clientY,0,0,8); try{c.setPointerCapture(e.pointerId);}catch(_){ } e.preventDefault(); });
+  c.addEventListener('pointermove',e=>{ if(!it.last||it.done) return; const p=pt(e), mx=(p.x-it.last.x)/it.dpr, my=(p.y-it.last.y)/it.dpr, sp=Math.hypot(mx,my);
+    scratch(it.last,p); it.last=p; if(sp>.5){ shave(e.clientX,e.clientY,mx,my,sp); sfx.rub(sp); } if(++it.moves%10===0) check(it); });
+  const up=()=>{ sfx.start(); sfx.stop(); if(it.last){ it.last=null; check(it); } };
   c.addEventListener('pointerup',up); c.addEventListener('pointercancel',up);
   c.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); reveal(it,true); } });
   it.li.querySelector('.cash').addEventListener('click',e=>cash(it,e.currentTarget));
@@ -187,7 +192,10 @@ function reveal(it,party){
   if(it.done) return; it.done=true; it.last=null;
   it.c.classList.add('gone'); it.c.tabIndex=-1; it.li.classList.add('won');
   if(party){
-    const r=it.li.getBoundingClientRect(); confetti(r.left+r.width/2,r.top+r.height/2,it.r.grand?(reduce?20:150):(reduce?10:60));
+    const r=it.li.getBoundingClientRect();
+    if(!reduce) for(let k=0;k<46;k++) shave(r.left+Math.random()*r.width,r.top+Math.random()*r.height,(Math.random()-.5)*30,-Math.random()*14,30);
+    sfx.stop(); sfx.ding(!!it.r.grand); try{ navigator.vibrate&&navigator.vibrate(it.r.grand?[30,40,60]:30); }catch(e){}
+    confetti(r.left+r.width/2,r.top+r.height/2,it.r.grand?(reduce?20:150):(reduce?10:60));
     if(!revealed.includes(it.i)) revealed.push(it.i);
     try{ localStorage.setItem(KEY,JSON.stringify(revealed)); }catch(e){}
   }
@@ -217,13 +225,44 @@ function confetti(x,y,n){
 function step(){
   fc.setTransform(fd,0,0,fd,0,0); fc.clearRect(0,0,innerWidth,innerHeight);
   bits=bits.filter(b=>b.life>0&&b.y<innerHeight+30);
-  for(const b of bits){ b.vy+=.28; b.vx*=.985; b.x+=b.vx; b.y+=b.vy; b.rot+=b.vr; b.life-=.008;
+  for(const b of bits){ b.vy+=.28; b.vx*=.985; b.x+=b.vx; b.y+=b.vy; b.rot+=b.vr; b.life-=(b.dec||.008);
     fc.save(); fc.translate(b.x,b.y); fc.rotate(b.rot); fc.globalAlpha=Math.min(1,b.life*2); fc.fillStyle=b.c;
     if(b.heart){ const s=b.s*.8; fc.beginPath(); fc.moveTo(0,s*.75); fc.bezierCurveTo(-s*1.5,-s*.2,-s*.7,-s*1.25,0,-s*.45); fc.bezierCurveTo(s*.7,-s*1.25,s*1.5,-s*.2,0,s*.75); fc.fill(); }
     else fc.fillRect(-b.s/2,-b.s/4,b.s,b.s/2);
     fc.restore(); }
   if(bits.length) requestAnimationFrame(step); else{ going=false; fc.clearRect(0,0,innerWidth,innerHeight); }
 }
+
+/* foil shavings that fly off under the finger */
+const SILVER=['#C4C7CE','#9EA2AC','#E9EBEE','#B2B6BF'];
+function shave(x,y,mx,my,sp){
+  if(reduce||bits.length>420) return;
+  const n=Math.min(4,1+(sp/9|0));
+  for(let i=0;i<n;i++) bits.push({x:x+(Math.random()-.5)*26,y:y+(Math.random()-.5)*26,vx:mx*.22+(Math.random()-.5)*4,vy:my*.12-1-Math.random()*3.5,
+    s:2.5+Math.random()*5,rot:Math.random()*6,vr:(Math.random()-.5)*.6,life:.75,dec:.018+Math.random()*.012,heart:false,c:SILVER[(Math.random()*4)|0]});
+  if(!going){ going=true; requestAnimationFrame(step); }
+}
+
+/* sound: a dry scratch that follows finger speed, and a small chime on a win */
+const sfx={ctx:null,g:null,t:0,
+  start(){ try{
+    if(!this.ctx){ const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+      const c=this.ctx=new AC(), buf=c.createBuffer(1,c.sampleRate,c.sampleRate), d=buf.getChannelData(0);
+      for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+      const src=c.createBufferSource(); src.buffer=buf; src.loop=true;
+      const f=c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=4200; f.Q.value=.6;
+      this.g=c.createGain(); this.g.gain.value=0; src.connect(f); f.connect(this.g); this.g.connect(c.destination); src.start(); }
+    if(this.ctx.state==='suspended') this.ctx.resume();
+  }catch(e){} },
+  rub(sp){ if(!this.g) return; this.g.gain.setTargetAtTime(Math.min(.17,.03+sp*.011),this.ctx.currentTime,.02);
+    clearTimeout(this.t); this.t=setTimeout(()=>this.stop(),80); },
+  stop(){ if(this.g) this.g.gain.setTargetAtTime(0,this.ctx.currentTime,.04); },
+  ding(big){ if(!this.ctx) return; try{ const c=this.ctx;
+    (big?[659,784,988,1319]:[784,1175]).forEach((f,i)=>{ const o=c.createOscillator(), g=c.createGain(), t=c.currentTime+i*.09;
+      o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.14,t+.012);
+      g.gain.exponentialRampToValueAtTime(.001,t+.5); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+.55); });
+  }catch(e){} }
+};
 
 /* start */
 function layout(force){
